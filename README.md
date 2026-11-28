@@ -88,20 +88,22 @@ flowchart LR
 
 The workspace rule is that AI must beat a simpler non-AI baseline, so this was measured. Documents are synthetic with known ground truth and injected errors. The baselines use free OCR (RapidOCR) plus regex, one of them with page deskewing.
 
-Hard set, 30 cases (tilt, blur, noise, varied date and code formats). Full detail and caveats are in [docs/GATE1_RESULTS.md](docs/GATE1_RESULTS.md).
+Hard set, 31 cases (tilt, blur, noise, varied date and code formats), re-measured on 2026-11-28 after a baseline fix. Full detail and caveats are in [docs/GATE1_RESULTS.md](docs/GATE1_RESULTS.md).
 
 | Extractor | Line F1 | Flags exactly right | Injected errors found | False alarms on clean bills |
 |---|---|---|---|---|
-| OCR + regex | 0.697 | 63% | 20 / 22 | 6 of 8 |
-| OCR + regex + deskew | 0.914 | 77% | 21 / 22 | 4 of 8 |
-| Gemini 2.5 Flash | 0.970 | 100% | 22 / 22 | 0 of 8 |
+| OCR + regex | 0.791 | 74% | 22 / 23 | 4 of 8 |
+| OCR + regex + deskew | **0.985** | 94% | 23 / 23 | 1 of 8 |
+| Gemini 2.5 Flash | 0.961 | 100% | 23 / 23 | 0 of 8 |
 
-What this does and does not show:
+**Short answer: not on this test.** What this does and does not show:
 
 - On clean, uniform documents a free OCR + regex pipeline is already perfect, so AI is unnecessary there.
-- On messy documents Gemini is clearly better end to end, but its lead on line F1 over a decent baseline is only +5.6 points, below the +10 the project plan asked for. A more heavily engineered baseline could close more of the gap.
-- Gemini silently altered a code in 3 of 101 lines, which is why the UI asks users to verify against the original.
-- The hard set was designed after seeing the easy one. Treat the numbers as a stress test, not real-world accuracy.
+- On messy documents, a well-built OCR + regex baseline now reads line items slightly better than Gemini. Gemini's remaining lead is 2 of 31 cases on flags and 1 false alarm, too small to count as a real advantage.
+- The first measurement (2026-11-01) showed Gemini well ahead (deskew baseline line F1 0.914). Most of that gap came from one parsing bug in the baseline, now fixed. The earlier numbers are kept in the results file.
+- Gemini's possible advantage is that it needs no per-format rules; the baseline caught up only after a rule was written for these documents. That is not measured yet.
+- Gemini silently altered a code in 4 of 103 lines, which is why the UI asks users to verify against the original.
+- The hard set was designed after seeing the easy one, and the baseline fix after seeing its failures on the hard set. Treat the numbers as a stress test, not real-world accuracy.
 
 ## Tech stack
 
@@ -161,7 +163,7 @@ Case status moves from `queued` to `processing` to `done` or `failed`.
 ## Testing and security checks
 
 ```
-cd backend  && python -m pytest -q            # 43 tests
+cd backend  && python -m pytest -q            # 45 tests
 cd frontend && npx tsc --noEmit               # type check
 cd backend  && python -m pip_audit -r requirements.txt
 cd frontend && npm audit
@@ -186,7 +188,8 @@ The free Gemini tier may retain and human-review submitted content, and Google's
 
 - [ ] Score the last two hard cases and a second Gemini model (flash-lite) on the same 32 cases when free quota allows.
 - [ ] Redact personal data before any API call, with tests.
-- [ ] Improve the baseline's long-date handling and re-measure the AI margin.
+- [x] Improve the baseline's long-date handling and re-measure the AI margin (2026-11-28: the baseline now leads on line F1).
+- [ ] Test both extractors on unseen layouts to measure whether Gemini's lack of per-format rules is a real advantage.
 - [ ] UI polish and clearer error states.
 - [ ] Add a screenshot or short demo recording.
 

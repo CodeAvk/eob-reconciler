@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-01: research done; Gate 0 partial; Gate 1: line-F1 margin +5.6 pts (rule needs +10) but flag accuracy 100% vs 77% and 0/8 vs 4/8 false alarms; full app verified end to end on Docker; Gate 2 waived; continuing as a portfolio project. Skeleton app (FastAPI, Celery, MongoDB, MinIO, Next.js) exists but is not validated end to end, and the owner chose to build it ahead of the gates. See `docs/GATE1_RESULTS.md`.
+Status as of 2026-11-28: research done; Gate 0 partial; Gate 1 re-measured after a baseline fix: the deskew baseline now leads on line F1 (0.985 vs Gemini 0.961), and Gemini's end-to-end edge is 2 of 31 cases on flags and 0/8 vs 1/8 false alarms, so AI does not clearly beat the baseline (owner to decide what this means for the project); full app verified end to end on Docker; Gate 2 waived; continuing as a portfolio project. Skeleton app (FastAPI, Celery, MongoDB, MinIO, Next.js) exists but is not validated end to end, and the owner chose to build it ahead of the gates. See `docs/GATE1_RESULTS.md`.
 
 ## Phases
 1. **Research** — done. See `PRODUCT_RESEARCH.md`. 5 ideas assessed: 2 rejected, 2 on hold, 1 conditional candidate (Bill↔EOB Reconciler).
@@ -11,8 +11,9 @@ Status as of 2026-11-01: research done; Gate 0 partial; Gate 1: line-F1 margin +
 6. **Publish** — repo `CodeAvk/eob-reconciler` (public) exists. Each push follows the checklist in `CLAUDE.md` plus tests and a security scan. Since 2026-11-11, GitHub Actions CI runs the backend tests, frontend build, dependency audits and a gitleaks scan on every push to `main` and every pull request.
 
 ## Next actions
-- [ ] Run Gemini on the 2 unscored hard cases (case_027, case_031) when quota resets.
-- [ ] Optionally fix the baseline's long-date handling and re-measure the AI margin.
+- [ ] Run Gemini on the last unscored hard case (case_031) when quota resets.
+- [x] Fix the baseline's long-date handling and re-measure the AI margin (2026-11-28).
+- [ ] Owner decision: does the project still meet the rule that AI must beat a simpler baseline?
 - [x] Synthetic generator, baseline and evaluation harness (done 2026-10-30).
 - [x] Interview script drafted (`docs/INTERVIEW_SCRIPT.md`), kept as an optional path only.
 - [x] End-to-end run of the full app with Docker (2026-11-01): fixed Redis port clash, CORS config and evidence citations.

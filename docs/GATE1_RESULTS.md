@@ -1,15 +1,19 @@
 # Gate 1 results: does AI beat the simple solution?
 
-Last updated: 2026-11-01. Task: extract bill line items, totals and the EOB patient amount, then run the deterministic checks. All documents are synthetic (`backend/app/synthetic.py`). Reproduce with the commands at the bottom.
+Last updated: 2026-11-28 (baseline fix and re-run; first version 2026-11-01). Task: extract bill line items, totals and the EOB patient amount, then run the deterministic checks. All documents are synthetic (`backend/app/synthetic.py`). Reproduce with the commands at the bottom.
 
-## Verdict: line-extraction criterion NOT met; end-to-end accuracy clearly better
+## Verdict: AI does NOT beat the improved baseline on extraction; a small end-to-end edge remains
 
 The plan required AI to reach line F1 >= 0.90 **and** beat the baseline by >= 10 points.
 
-- **Line F1:** Gemini 0.970 vs 0.914 for a deskewed OCR + regex baseline, a margin of **+5.6 points**. Below the +10 the plan asked for, so the strict criterion is not met.
-- **End-to-end flags:** Gemini gets the flags exactly right in 100% of cases vs 76.7% for the stronger baseline (+23 points), finds 22/22 injected errors vs 21/22, and raises **0 false alarms on 8 clean bills vs 4 of 8**. False alarms are the costly failure in this product, and a missed line makes a clean bill look wrong.
+- **Line F1:** after the 2026-11-28 baseline fix, the deskewed OCR + regex baseline scores **0.985** and Gemini **0.961** on the same 31 hard cases. The baseline is now ahead by 2.4 points, so the criterion is clearly not met.
+- **End-to-end flags:** Gemini gets the flags exactly right in 31 of 31 cases vs 29 of 31 for the baseline. Both find all 23 injected errors. Gemini raises 0 false alarms on 8 clean bills, the baseline 1. Those are differences of one or two synthetic cases, too few to call a real advantage.
 
-So AI adds a real but moderate advantage. It is mostly robustness: it handles varied dates, codes, tilt and noise without per-format rules. A more heavily engineered baseline could narrow the gap.
+So on this synthetic test, a carefully built non-AI pipeline matches or beats Gemini. What Gemini still offers is that it needs no per-format rules: the baseline only caught up after a rule was written for an OCR effect seen in these exact documents, and a new layout could break it again. That is a plausible benefit, but it is **not measured** here.
+
+### How the verdict changed
+
+On 2026-11-01 the deskew baseline scored line F1 0.914 and Gemini looked clearly better end to end (flags exact 100% vs 77%, false alarms 0/8 vs 4/8). Most of the baseline's misses had one cause: OCR merged a long date with the code next to it (`Apr 28, 2026G5213`) or dropped the space after the comma (`Mar 5,2026`), so the code pattern failed. Fixing that one parsing problem (2026-11-28) moved the baseline to the numbers above. The earlier gap reflected a weak baseline, not an AI advantage.
 
 The owner chose to continue as a portfolio project (2026-10-31) and waived user interviews. Demand is **not validated**.
 
@@ -22,23 +26,25 @@ The owner chose to continue as a portfolio project (2026-10-31) and waived user 
 
 Clean, uniform documents are fully solved by free OCR + regex. No AI needed here.
 
-## Hard set (seed 21): the same 30 cases for all three extractors
+## Hard set (seed 21): the same 31 cases for all extractors
 
-Hard mode adds three date formats, three code formats, thousands separators, wrapped descriptions, payment and adjustment rows, page tilt, blur, noise and JPEG damage. Gemini completed 30 of 32 cases; two failed (one transient HTTP 503, one daily-quota 429). All three extractors are scored on the same 30.
+Hard mode adds three date formats, three code formats, thousands separators, wrapped descriptions, payment and adjustment rows, page tilt, blur, noise and JPEG damage. Gemini completed 31 of 32 cases (case_027 was scored after the first report; case_031 is still unscored). All extractors are scored on the same 31, with 103 bill lines.
 
 | Extractor | Line precision | Line recall | Line F1 | Flags exact | Injected found | False alarms (clean) |
 |---|---|---|---|---|---|---|
-| OCR + regex (plain) | 1.000 | 0.535 | 0.697 | 0.633 | 20/22 | 6/8 |
-| OCR + regex + deskew | 1.000 | 0.842 | 0.914 | 0.767 | 21/22 | 4/8 |
-| Gemini 2.5 Flash | 0.970 | 0.970 | 0.970 | 1.000 | 22/22 | 0/8 |
+| OCR + regex (plain), 2026-11-01 | 1.000 | 0.524 | 0.688 | 0.613 | 21/23 | 6/8 |
+| OCR + regex (plain), 2026-11-28 | 0.986 | 0.660 | 0.791 | 0.742 | 22/23 | 4/8 |
+| OCR + regex + deskew, 2026-11-01 | 1.000 | 0.825 | 0.904 | 0.742 | 22/23 | 4/8 |
+| **OCR + regex + deskew, 2026-11-28** | 0.990 | 0.981 | **0.985** | 0.935 | 23/23 | 1/8 |
+| Gemini 2.5 Flash | 0.961 | 0.961 | 0.961 | 1.000 | 23/23 | 0/8 |
 
-Amounts and totals: Gemini got the stated total, amount owed and EOB amount right in every one of the 30 cases. No amount was invented by any extractor.
+The 2026-11-01 rows are kept for comparison; they are the same OCR output parsed by the earlier rules. No extractor invented an amount.
 
 ### What each approach gets wrong
 
-- **Plain baseline:** page tilt pushes amounts out of line with their dates, so lines are dropped, totals look wrong, and clean bills get false "sum mismatch" flags.
-- **Deskew baseline:** it still misses lines, mostly those with long-format dates (such as "Mar 23, 2026") and varied code shapes. These look fixable with more rules.
-- **Gemini:** 3 of 101 lines had altered codes: a dropped letter prefix twice (`A9326` became `9326`) and a leading zero added once (`80603` became `080603`). Amounts were correct, but silently changed values are a real risk, so the UI tells users to verify against the original.
+- **Plain baseline:** page tilt pushes amounts out of line with their dates, so lines are still dropped, totals look wrong, and clean bills get false "sum mismatch" flags.
+- **Deskew baseline (2026-11-28):** 101 of 103 lines right. One line was missed because OCR read `SYN` as `6YN` and merged it with the date; that missing line caused the one false alarm (case_004). One code was read as `19243` instead of `J9243`. No rule was added for these, to avoid fitting the baseline to single failures.
+- **Gemini:** 99 of 103 lines right. 4 lines had altered codes: a dropped letter prefix three times (`A9326` became `9326`) and a leading zero added once (`80603` became `080603`). Amounts were correct, but silently changed values are a real risk, so the UI tells users to verify against the original.
 
 ## End-to-end check on the real stack (2026-11-01)
 
@@ -53,16 +59,17 @@ One synthetic pair with a known duplicate charge went through upload, MinIO, Mon
 
 - All data is synthetic and written by me. Real bills vary more.
 - I built the hard set after seeing the baseline score 100% on the easy set, which risks favouring AI. The deskew baseline was also added after seeing the plain baseline fail. Both were one-pass changes made in the open, but treat the numbers as a stress test, not an estimate of real-world accuracy.
-- Small samples: 30 cases, 8 of them clean. The first 18 Gemini results were produced before the evidence-citation fix. That change touched only the `source` text, not the extracted values.
-- Two hard cases (case_027, case_031) were not scored for Gemini because of API errors.
+- Small samples: 31 cases, 8 of them clean. The first 18 Gemini results were produced before the evidence-citation fix. That change touched only the `source` text, not the extracted values.
+- One hard case (case_031) is not scored for Gemini because of an API error.
+- The 2026-11-28 baseline fix was written after looking at the baseline's failures on this same hard set. It is a general parsing rule (a code may follow a date with no space), not a per-case patch, but it still favours the baseline on these documents, just as the hard set was built after seeing the easy one.
 - No real documents were used. Free-tier terms say not to send personal or health data.
 - User demand is not validated (Gate 2 waived).
 
 ## Next steps
 
-1. Run Gemini on case_027 and case_031 when the quota resets.
-2. Optionally improve the baseline's long-date handling and re-measure the margin.
-3. Report these numbers, including the sub-10-point line-F1 margin, in the README.
+1. Run Gemini on case_031 when the quota allows.
+2. Measure the "no per-format rules" claim directly: a fresh synthetic set with layouts neither extractor has seen, scored without changing the baseline first.
+3. Decide, as the owner, whether the project still meets the workspace rule that AI must beat a simpler baseline.
 
 ## Reproduce
 

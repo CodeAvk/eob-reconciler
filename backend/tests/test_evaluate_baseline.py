@@ -76,6 +76,30 @@ def test_parse_bill_rows_other_formats_and_distractors():
     assert bill.stated_total == D("3467.28")
 
 
+def test_parse_bill_rows_date_merged_with_code():
+    # The first four rows are OCR output for synthetic hard-set bills (case_004, case_018);
+    # the last two are made-up variants: a merged US date, and the amount-first layout.
+    rows = ["Apr 28, 2026G5213  $3,601.65  Physical thera",
+            "May 5,202680603  $1,720.14  Physical thera)",
+            "Mar 5,2026 SYN-2553  $2,101.21  Follow-up eval",
+            "Apr 26, 2026SYN-1399  $1,122.20  Physical theraj",
+            "03/20/202689585  $151.10  Physical theraj",
+            "$573.26  Jul 22, 202626971  Consultation"]
+    bill = parse_bill_rows(rows)
+    assert [(l.date, l.code, l.billed) for l in bill.lines] == [
+        ("Apr 28, 2026", "G5213", D("3601.65")),
+        ("May 5, 2026", "80603", D("1720.14")),
+        ("Mar 5, 2026", "SYN-2553", D("2101.21")),
+        ("Apr 26, 2026", "SYN-1399", D("1122.20")),
+        ("03/20/2026", "89585", D("151.10")),
+        ("Jul 22, 2026", "26971", D("573.26"))]
+
+
+def test_parse_bill_rows_does_not_guess_a_misread_code():
+    # OCR read "SYN" as "6YN" and merged it with the date; no code shape matches, so skip the row.
+    assert parse_bill_rows(["Mar 23, 20266YN-5332  $3,132.62  Outpatient ima"]).lines == []
+
+
 def test_group_rows_orders_by_x_and_splits_on_y():
     from app.baseline import group_rows
     items = [(100.0, 300.0, "B"), (101.0, 50.0, "A"), (160.0, 10.0, "C")]
