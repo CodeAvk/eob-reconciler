@@ -34,4 +34,4 @@ Intel i5-1334U, ~31.7 GB RAM, no NVIDIA GPU. No local LLMs are used (owner decis
 - One feature per commit, pushed only when that feature is finished, tested and verified. Do not push several features in one session just to catch up.
 - Take time on each step; quality over speed. New projects are started one at a time, after the current one meets its gates.
 - Never backdate commits, fake timestamps, or create filler commits to shape the contribution graph. History must match the real work.
-- Push method: token in the git-ignored `.env` as `GITHUB_TOKEN`, passed per command via `http.extraheader`; never printed or stored. Token expires about 2026-11-28, so remind the owner before then.
+- Push method: token in the git-ignored `.env` as `GITHUB_TOKEN`, passed per command via `http.extraheader`; never printed or stored. The token is fine-grained, limited to the CodeAvk repo, and expires on 2026-12-28 (renewed 2026-11-28), so remind the owner before then. Open-source contributions to other projects use the `gh` CLI keyring login, not this token.
