@@ -4,7 +4,13 @@ Everything is fictional: provider names, codes (opaque SYN-xxxx strings, not
 real CPT codes) and amounts. Each case can inject one known error so that
 extraction and checks can be scored against exact expectations.
 
-CLI: python -m app.synthetic OUT_DIR [COUNT] [SEED] [hard]
+Unseen layouts (styles 3-5) are a held-out test: they were written on
+2026-11-30 and frozen before either extractor was run on them, and neither the
+baseline rules nor the Gemini prompt may be tuned against them. They change
+the row structure, date format and total labels, the things a rule-based
+parser is written for and a model is not.
+
+CLI: python -m app.synthetic OUT_DIR [COUNT] [SEED] [hard|unseen]
 """
 import io
 import json
@@ -27,6 +33,10 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 DESCRIPTIONS = ("Office visit", "Lab panel", "Imaging study", "Procedure supplies",
                 "Consultation", "Therapy session", "Facility fee")
 FONT_FILES = ("arial.ttf", "calibri.ttf", "segoeui.ttf")
+# Unseen layouts: style -> (total label, amount-owed label, EOB responsibility label)
+UNSEEN_LABELS = {3: ("Total billed", "Balance due", "Patient responsibility"),
+                 4: ("Statement total", "Please pay", "You may owe"),
+                 5: ("Sum of charges", "Patient balance", "What you owe")}
 
 
 @dataclass
@@ -38,6 +48,7 @@ class Case:
     style: int
     injected: str
     hard: bool = False
+    unseen: bool = False
     extra: list = field(default_factory=list)  # distractor rows: (label, date, amount)
 
 
@@ -51,6 +62,8 @@ def _print_date(iso: str, style: int) -> str:
         return f"{m}/{d}/{y}"
     if style == 2:
         return f"{MONTHS[int(m) - 1]} {int(d)}, {y}"
+    if style == 3:  # day first, unseen layouts only
+        return f"{int(d)} {MONTHS[int(m) - 1]} {y}"
     return iso
 
 
@@ -72,13 +85,15 @@ def _hard_extra(rng, date_style):
     return rows
 
 
-def make_case(rng: random.Random, injected=None, hard=False) -> Case:
+def make_case(rng: random.Random, injected=None, hard=False, unseen=None) -> Case:
+    """unseen: None for the trained-on layouts, or an unseen layout style 3-5."""
     n = rng.randint(2, 6)
     lines, descs = [], []
-    date_style = rng.randint(0, 2) if hard else 0
+    style = unseen
+    date_style = {3: 1, 4: 3, 5: 0}[style] if unseen else (rng.randint(0, 2) if hard else 0)
     for i in range(n):
         iso = f"2026-{rng.randint(1, 9):02d}-{rng.randint(1, 28):02d}"
-        code = _hard_code(rng) if hard else f"SYN-{rng.randint(1000, 9999)}"
+        code = _hard_code(rng) if hard or unseen else f"SYN-{rng.randint(1000, 9999)}"
         amount = _money(rng, 20, 4000) if hard else _money(rng, 20, 900)
         lines.append(Line(_print_date(iso, date_style), code, amount, f"row{i}"))
         descs.append(rng.choice(LONG_DESCRIPTIONS if hard else DESCRIPTIONS))
@@ -93,9 +108,12 @@ def make_case(rng: random.Random, injected=None, hard=False) -> Case:
     if injected == "eob_mismatch":
         responsibility = max(Decimal("0"), owed - _money(rng, 5, 60))
     bill = Bill(lines, stated, owed)
+    if unseen:
+        return Case(bill, Eob([], responsibility), descs, f"Sample Clinic {rng.choice('ABCDEFG')}",
+                    style, injected or "none", False, True, _hard_extra(rng, date_style))
     return Case(bill, Eob([], responsibility), descs,
                 f"Sample Clinic {rng.choice('ABCDEFG')}", rng.randint(0, 2),
-                injected or "none", hard, _hard_extra(rng, date_style) if hard else [])
+                injected or "none", hard, False, _hard_extra(rng, date_style) if hard else [])
 
 
 def expected_flags(case: Case):
@@ -145,7 +163,60 @@ def _wrap(text: str, width: int = 24):
     return rows + [cur]
 
 
+def _render_unseen_bill(case: Case, rng: random.Random) -> Image.Image:
+    """Styles 3-5. 3: two-line rows (code on its own line below the charge).
+    4: columns Amount, Code, Date, Description with day-first dates.
+    5: each charge as a labelled block of three lines."""
+    per_line = {3: 2, 4: 1, 5: 3}[case.style]
+    rows = per_line * len(case.bill.lines) + len(case.extra)
+    img = Image.new("RGB", (900, 330 + 44 * rows + 30 * len(case.bill.lines) + 140), "white")
+    d, f, fb = ImageDraw.Draw(img), _font(22), _font(26)
+    d.text((40, 30), case.provider, font=fb, fill="black")
+    d.text((40, 70), "STATEMENT  -  SYNTHETIC SAMPLE, NOT A REAL BILL", font=f, fill="#555")
+    y = 130
+    if case.style == 3:
+        heads = (("Service", 40), ("Description", 220), ("Charge", 700))
+    elif case.style == 4:
+        heads = (("Amount", 40), ("Code", 200), ("Date", 340), ("Description", 540))
+    else:
+        heads = (("Charges", 40),)
+    for h, x in heads:
+        d.text((x, y), h, font=fb, fill="black")
+    d.line((40, y + 36, 860, y + 36), fill="black")
+    y += 52
+    for line, desc in zip(case.bill.lines, case.descriptions):
+        amt = f"${line.billed:,.2f}"
+        if case.style == 3:
+            d.text((40, y), line.date, font=f, fill="black")
+            d.text((220, y), desc, font=f, fill="black")
+            d.text((700, y), amt, font=f, fill="black")
+            d.text((220, y + 34), f"Procedure code: {line.code}", font=f, fill="#333")
+            y += 44 + 34
+        elif case.style == 4:
+            for v, x in zip((amt, line.code, line.date, desc), (40, 200, 340, 540)):
+                d.text((x, y), v, font=f, fill="black")
+            y += 44
+        else:
+            for k, v in (("Service date", line.date), ("Code", f"{line.code}  ({desc})"),
+                         ("Charge", amt)):
+                d.text((60, y), f"{k}:", font=f, fill="black")
+                d.text((260, y), v, font=f, fill="black")
+                y += 34
+            y += 30
+    for label, date, amount in case.extra:  # payments/adjustments: no code, not charges
+        d.text((40, y), f"{date}   {label}   {amount}", font=f, fill="#222")
+        y += 44
+    y += 20
+    total_label, owe_label, _ = UNSEEN_LABELS[case.style]
+    d.line((40, y, 860, y), fill="black")
+    d.text((40, y + 20), f"{total_label}: ${case.bill.stated_total:,.2f}", font=fb, fill="black")
+    d.text((40, y + 62), f"{owe_label}: ${case.bill.patient_owes:,.2f}", font=fb, fill="black")
+    return _scan_effect(img, rng)
+
+
 def render_bill(case: Case, rng: random.Random) -> Image.Image:
+    if case.unseen:
+        return _render_unseen_bill(case, rng)
     wrapped = [_wrap(desc) if case.hard else [desc] for desc in case.descriptions]
     body_rows = sum(max(len(w), 1) for w in wrapped) + len(case.extra)
     img = Image.new("RGB", (900, 330 + 44 * body_rows + 140), "white")
@@ -196,7 +267,8 @@ def render_eob(case: Case, rng: random.Random) -> Image.Image:
     d.text((40, 140), f"Amount billed by provider: ${total:,.2f}", font=f, fill="black")
     plan = total - case.eob.patient_responsibility
     d.text((40, 190), f"Plan paid: ${plan:,.2f}", font=f, fill="black")
-    d.text((40, 260), f"Your responsibility: ${case.eob.patient_responsibility:,.2f}",
+    label = UNSEEN_LABELS[case.style][2] if case.unseen else "Your responsibility"
+    d.text((40, 260), f"{label}: ${case.eob.patient_responsibility:,.2f}",
            font=fb, fill="black")
     return _scan_effect(img, rng, case.hard)
 
@@ -205,6 +277,8 @@ def truth_dict(case: Case) -> dict:
     return {
         "injected": case.injected,
         "hard": case.hard,
+        "unseen": case.unseen,
+        "style": case.style,
         "expected_flags": expected_flags(case),
         "bill": {"lines": [{"date": l.date, "code": l.code, "amount": str(l.billed)}
                            for l in case.bill.lines],
@@ -214,12 +288,12 @@ def truth_dict(case: Case) -> dict:
     }
 
 
-def generate(out_dir: Path, count=12, seed=1, hard=False):
+def generate(out_dir: Path, count=12, seed=1, hard=False, unseen=False):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     for i in range(count):
-        case = make_case(rng, ERRORS[i % len(ERRORS)], hard)
+        case = make_case(rng, ERRORS[i % len(ERRORS)], hard, 3 + i % 3 if unseen else None)
         stem = out_dir / f"case_{i:03d}"
         render_bill(case, rng).save(f"{stem}_bill.png")
         render_eob(case, rng).save(f"{stem}_eob.png")
@@ -231,5 +305,5 @@ if __name__ == "__main__":
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data/generated")
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 12
     s = int(sys.argv[3]) if len(sys.argv) > 3 else 1
-    is_hard = len(sys.argv) > 4 and sys.argv[4] == "hard"
-    print(f"wrote {generate(target, n, s, is_hard)} cases to {target}")
+    mode = sys.argv[4] if len(sys.argv) > 4 else ""
+    print(f"wrote {generate(target, n, s, mode == 'hard', mode == 'unseen')} cases to {target}")
