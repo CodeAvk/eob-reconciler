@@ -54,3 +54,25 @@ def test_hard_images_render(tmp_path):
     assert generate(tmp_path, count=4, seed=2, hard=True) == 4
     truth = json.loads((tmp_path / "case_000_truth.json").read_text())
     assert truth["hard"] is True
+
+
+@pytest.mark.parametrize("injected", ERRORS)
+@pytest.mark.parametrize("style", (3, 4, 5))
+def test_unseen_layouts_keep_exact_ground_truth(injected, style):
+    for seed in range(10):
+        case = make_case(random.Random(seed), injected, unseen=style)
+        want = [] if injected is None else [injected]
+        assert expected_flags(case) == want, (seed, injected, style)
+        assert case.unseen and case.style == style and not case.hard
+
+
+def test_unseen_day_first_dates_only_in_style_4():
+    case = make_case(random.Random(3), None, unseen=4)
+    assert all(l.date.split()[1].isalpha() for l in case.bill.lines)  # "11 Jul 2026"
+
+
+def test_unseen_set_cycles_layouts(tmp_path):
+    assert generate(tmp_path, count=6, seed=2, unseen=True) == 6
+    styles = [json.loads((tmp_path / f"case_{i:03d}_truth.json").read_text())["style"]
+              for i in range(6)]
+    assert styles == [3, 4, 5, 3, 4, 5]

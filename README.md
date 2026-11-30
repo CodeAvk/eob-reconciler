@@ -96,12 +96,12 @@ Hard set, 31 cases (tilt, blur, noise, varied date and code formats), re-measure
 | OCR + regex + deskew | **0.985** | 94% | 23 / 23 | 1 of 8 |
 | Gemini 2.5 Flash | 0.961 | 100% | 23 / 23 | 0 of 8 |
 
-**Short answer: not on this test.** What this does and does not show:
+**Short answer: not on known layouts; yes on unseen ones.** What this does and does not show:
 
 - On clean, uniform documents a free OCR + regex pipeline is already perfect, so AI is unnecessary there.
 - On messy documents, a well-built OCR + regex baseline now reads line items slightly better than Gemini. Gemini's remaining lead is 2 of 31 cases on flags and 1 false alarm, too small to count as a real advantage.
 - The first measurement (2026-11-01) showed Gemini well ahead (deskew baseline line F1 0.914). Most of that gap came from one parsing bug in the baseline, now fixed. The earlier numbers are kept in the results file.
-- Gemini's possible advantage is that it needs no per-format rules; the baseline caught up only after a rule was written for these documents. That is not measured yet.
+- Gemini's advantage is that it needs no per-format rules. On 20 cases in three new layouts, frozen before either extractor ran, Gemini scored line F1 0.963 with every flag right; the unchanged baseline read nothing (F1 0). The baseline's zero is expected, since its rules don't cover those layouts; the point is that Gemini needed no changes. How long new rules would take is not measured.
 - Gemini silently altered a code in 4 of 103 lines, which is why the UI asks users to verify against the original.
 - The hard set was designed after seeing the easy one, and the baseline fix after seeing its failures on the hard set. Treat the numbers as a stress test, not real-world accuracy.
 
@@ -163,7 +163,7 @@ Case status moves from `queued` to `processing` to `done` or `failed`.
 ## Testing and security checks
 
 ```
-cd backend  && python -m pytest -q            # 45 tests
+cd backend  && python -m pytest -q            # 59 tests
 cd frontend && npx tsc --noEmit               # type check
 cd backend  && python -m pip_audit -r requirements.txt
 cd frontend && npm audit
@@ -189,7 +189,7 @@ The free Gemini tier may retain and human-review submitted content, and Google's
 - [ ] Score the last two hard cases and a second Gemini model (flash-lite) on the same 32 cases when free quota allows.
 - [ ] Redact personal data before any API call, with tests.
 - [x] Improve the baseline's long-date handling and re-measure the AI margin (2026-11-28: the baseline now leads on line F1).
-- [ ] Test both extractors on unseen layouts to measure whether Gemini's lack of per-format rules is a real advantage.
+- [x] Test both extractors on unseen layouts (2026-11-30: Gemini line F1 0.963, unchanged baseline 0).
 - [ ] UI polish and clearer error states.
 - [ ] Add a screenshot or short demo recording.
 
