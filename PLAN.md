@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-28: research done; Gate 0 partial; Gate 1 re-measured after a baseline fix: the deskew baseline now leads on line F1 (0.985 vs Gemini 0.961), and Gemini's end-to-end edge is 2 of 31 cases on flags and 0/8 vs 1/8 false alarms, so AI does not clearly beat the baseline (owner to decide what this means for the project); full app verified end to end on Docker; Gate 2 waived; continuing as a portfolio project. Skeleton app (FastAPI, Celery, MongoDB, MinIO, Next.js) exists but is not validated end to end, and the owner chose to build it ahead of the gates. See `docs/GATE1_RESULTS.md`.
+Status as of 2026-11-30: research done; Gate 0 partial; Gate 1 re-measured after a baseline fix: on known layouts the deskew baseline leads on line F1 (0.985 vs Gemini 0.961) and Gemini's end-to-end edge is 2 of 31 cases; on 20 cases in three unseen layouts (frozen before any run) Gemini scores line F1 0.963 with all flags right and the unchanged baseline 0, so the AI's measured value is handling new layouts without new rules (owner to decide whether that meets the AI-must-beat-baseline rule); full app verified end to end on Docker; Gate 2 waived; continuing as a portfolio project. Skeleton app (FastAPI, Celery, MongoDB, MinIO, Next.js) exists but is not validated end to end, and the owner chose to build it ahead of the gates. See `docs/GATE1_RESULTS.md`.
 
 ## Phases
 1. **Research** — done. See `PRODUCT_RESEARCH.md`. 5 ideas assessed: 2 rejected, 2 on hold, 1 conditional candidate (Bill↔EOB Reconciler).
@@ -13,7 +13,8 @@ Status as of 2026-11-28: research done; Gate 0 partial; Gate 1 re-measured after
 ## Next actions
 - [ ] Run Gemini on the last unscored hard case (case_031) when quota resets.
 - [x] Fix the baseline's long-date handling and re-measure the AI margin (2026-11-28).
-- [ ] Owner decision: does the project still meet the rule that AI must beat a simpler baseline?
+- [x] Test both extractors on unseen layouts (2026-11-30).
+- [ ] Owner decision: does the project still meet the rule that AI must beat a simpler baseline? (Known layouts: no. Unseen layouts: yes.)
 - [x] Synthetic generator, baseline and evaluation harness (done 2026-10-30).
 - [x] Interview script drafted (`docs/INTERVIEW_SCRIPT.md`), kept as an optional path only.
 - [x] End-to-end run of the full app with Docker (2026-11-01): fixed Redis port clash, CORS config and evidence citations.
